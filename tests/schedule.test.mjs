@@ -85,9 +85,9 @@ test("読み上げの時刻は話し言葉で", () => {
 test("お知らせの読み上げ（11/2 決定の案2）", () => {
   const dad = { name: "お父さん", is_patient: true };
   const mom = { name: "母", is_patient: false };
-  const dinner = { title: "夕ごはん", start_time: "18:30:00" };
-  assert.equal(S.noticeSpeech(dinner, dad, "ぽーちゃん"), "くるっくー。ぽーちゃんです。お父さん、6時半から夕ごはんです。");
-  assert.equal(S.noticeSpeech(dinner, dad, ""), "くるっくー。お父さん、6時半から夕ごはんです。");
+  const dinner = { title: "夜ごはん", start_time: "18:30:00" };
+  assert.equal(S.noticeSpeech(dinner, dad, "ぽーちゃん"), "くるっくー。ぽーちゃんです。お父さん、6時半から夜ごはんです。");
+  assert.equal(S.noticeSpeech(dinner, dad, ""), "くるっくー。お父さん、6時半から夜ごはんです。");
   assert.equal(S.noticeSpeech({ title: "お薬" }, dad, "ぽーちゃん"), "くるっくー。ぽーちゃんです。お父さん、お薬です。");
   const shop = { title: "買い物", start_time: "15:00:00", end_time: "16:30:00" };
   assert.equal(S.noticeSpeech(shop, mom, "ぽーちゃん"), "くるっくー。ぽーちゃんです。母は、3時から買い物です。4時半に帰ってきます。");
@@ -107,7 +107,7 @@ test("夜の時間帯：21時〜翌6時（0時をまたぐ）", () => {
 });
 
 test("本人のふだんの画面：ごはん・お薬はお知らせ中だけ、終わった予定は消す（11/4）", () => {
-  const dinner = { id: "d", title: "夕ごはん", start_time: "18:30:00", notify_from: "18:20:00", notify_until: "18:35:00", show_on_home: false };
+  const dinner = { id: "d", title: "夜ごはん", start_time: "18:30:00", notify_from: "18:20:00", notify_until: "18:35:00", show_on_home: false };
   const day = { id: "y", title: "デイ", start_time: "09:00:00", end_time: "16:00:00" };
   const shop = { id: "s", title: "買い物", start_time: "15:00:00" };
   const memo = { id: "m", title: "メモ" };
@@ -116,7 +116,7 @@ test("本人のふだんの画面：ごはん・お薬はお知らせ中だけ�
   assert.deepEqual(at("08:00:00"), ["y", "s", "m"]);         // ごはんは出ない
   assert.deepEqual(at("15:30:00"), ["y", "m"]);              // 買い物（15:00）は終わったので消える
   assert.deepEqual(at("16:00:01"), ["m"]);                   // デイも終わった
-  assert.deepEqual(at("18:25:00"), ["d", "m"]);              // お知らせ中は夕ごはんが出る
+  assert.deepEqual(at("18:25:00"), ["d", "m"]);              // お知らせ中は夜ごはんが出る
   assert.deepEqual(at("18:40:00"), ["m"]);
   assert.equal(S.defaultShowOnHome("お昼ごはん"), false);
   assert.equal(S.defaultShowOnHome("お薬"), false);
@@ -142,4 +142,36 @@ test("clock12: 時計は12時間表記に午前・午後", async () => {
   assert.deepEqual(clock12("18:30:00"), { ampm: "午後", hm: "6:30" });
   assert.deepEqual(clock12("12:00:00"), { ampm: "午後", hm: "12:00" });
   assert.deepEqual(clock12("00:15:00"), { ampm: "午前", hm: "12:15" });
+});
+
+test("呼びかけ：いちばん新しい有効なもの1件だけ出す（A-09）", () => {
+  const now = Date.parse("2026-11-29T10:00:00+09:00");
+  const calls = [
+    { id: "old", created_at: "2026-11-29T09:58:00+09:00", show_until: "2026-11-29T10:01:00+09:00" },
+    { id: "new", created_at: "2026-11-29T09:59:00+09:00", show_until: "2026-11-29T10:02:00+09:00" },
+    { id: "gone", created_at: "2026-11-29T09:50:00+09:00", show_until: "2026-11-29T09:53:00+09:00" },
+  ];
+  assert.equal(S.activeCall(calls, now).id, "new");
+  assert.equal(S.activeCall([calls[2]], now), null);
+  assert.equal(S.activeCall([], now), null);
+});
+
+test("呼びかけの読み上げ文（A-09・A-08）", () => {
+  const people = [{ id: "d", name: "お父さん", is_patient: true }, { id: "h", name: "はと子", is_patient: false }];
+  assert.equal(S.callSpeech({ from_person_id: "h" }, { people, pigeonName: "はとやま" }), "くるっくー。はとやまです。お父さん、はと子が呼んでいます。");
+  assert.equal(S.callSpeech({ from_person_id: null }, { people }), "くるっくー。お父さん、家族が呼んでいます。");
+  const dinner = { title: "夜ごはん", start_time: "18:30:00", person_id: "d" };
+  assert.equal(S.callSpeech({ schedule_id: "x" }, { people, schedule: dinner, pigeonName: "はとやま" }), "くるっくー。はとやまです。お父さん、6時半から夜ごはんです。");
+});
+
+test("前倒しで呼べるのは、これから30分以内に始まる予定だけ（A-08）", () => {
+  const occ = [
+    { id: "past", start_time: "09:50:00" },
+    { id: "now", start_time: "10:00:00" },
+    { id: "soon", start_time: "10:30:00" },
+    { id: "later", start_time: "10:31:00" },
+    { id: "notime", start_time: null },
+  ];
+  assert.deepEqual(S.callableSoon(occ, "10:00:00").map((s) => s.id), ["now", "soon"]);
+  assert.deepEqual(S.callableSoon(occ, "23:50:00").map((s) => s.id), []);
 });

@@ -22,14 +22,14 @@ const LIVING_IDLE_MS = 90 * 1000;      // 居間：最後の操作からこの�
 const REFRESH_MS = 5 * 60 * 1000;      // 念のための定期再読込
 const WEATHER_MS = 30 * 60 * 1000;     // 天気の更新間隔
 const WEATHER_STALE_MS = 2 * 60 * 60 * 1000; // これより古い天気は取得時刻を目立たせる
-const PRESETS_PATIENT = ["朝ごはん", "お昼ごはん", "夕ごはん", "お薬", "デイ", "お風呂"];
+const PRESETS_PATIENT = ["朝ごはん", "お昼ごはん", "夜ごはん", "お薬", "デイ", "お風呂"];
 const PRESETS_FAMILY = ["仕事", "買い物", "病院", "リハビリ", "出かける"];
 
 const state = {
   session: null,
   member: null,
   household: null,
-  people: [], schedules: [], exceptions: [], messages: [], members: [], invites: [],
+  people: [], schedules: [], exceptions: [], messages: [], members: [], invites: [], calls: [],
   lastSync: null, syncError: null, rt: "",
   weather: null, weatherError: null, weatherAt: 0, weatherLoc: "",
   today: S.nowParts(new Date(), TIMEZONE).date,
@@ -109,13 +109,13 @@ function resetHouseholdState() {
   sound.stopAll();
   Object.assign(state, {
     member: null, memberError: null, household: null,
-    people: [], schedules: [], exceptions: [], messages: [], members: [], invites: [],
+    people: [], schedules: [], exceptions: [], messages: [], members: [], invites: [], calls: [],
     lastSync: null, syncError: null, rt: "",
     weather: null, weatherError: null, weatherAt: 0, weatherLoc: "", lastInvite: null,
   });
   refreshing = null;
   loggedNotices.clear();
-  draft = freshDraft(); edit = null; msgFrom = null; renamingPerson = null; placeResults = [];
+  draft = freshDraft(); edit = null; msgFrom = null; callFrom = null; renamingPerson = null; placeResults = [];
   for (const u of rescue.urls.values()) URL.revokeObjectURL(u);
   if (rescue.imageUrl) URL.revokeObjectURL(rescue.imageUrl);
   Object.assign(rescue, { profile: null, clothes: [], urls: new Map(), withAddress: false, file: null, imageUrl: null, faceFile: null });
@@ -171,6 +171,7 @@ async function refresh() {
         sb.from("schedules").select("*"),
         sb.from("schedule_exceptions").select("*").gte("on_date", since),
         sb.from("messages").select("*").gte("show_until", new Date().toISOString()),
+        sb.from("calls").select("*").gt("show_until", new Date().toISOString()),   // A-09・A-08 呼びかけ
       ];
       if (role() === "family") {
         reqs.push(sb.from("members").select("*").order("created_at"));
@@ -182,7 +183,8 @@ async function refresh() {
       if (bad) throw bad.error;
       [state.household, state.people, state.schedules, state.exceptions, state.messages] = res.slice(0, 5).map((r) => r.data);
       state.people ||= []; state.schedules ||= []; state.exceptions ||= []; state.messages ||= [];
-      if (role() === "family") { state.members = res[5].data || []; state.invites = res[6].data || []; }
+      state.calls = res[5].data || [];
+      if (role() === "family") { state.members = res[6].data || []; state.invites = res[7].data || []; }
       state.lastSync = new Date();
       sound.setChimeKind(state.household?.chime_kind || "chime");
       updateWeather();
@@ -207,7 +209,7 @@ let channel = null;
 function startRealtime() {
   if (channel || !state.member) return;
   channel = sb.channel(`kurukku-${state.member.household_id}`);
-  for (const table of ["schedules", "schedule_exceptions", "messages", "people", "households"]) {
+  for (const table of ["schedules", "schedule_exceptions", "messages", "people", "households", "calls"]) {
     channel.on("postgres_changes", { event: "*", schema: "public", table }, refreshSoon);
   }
   channel.subscribe((status) => { state.rt = status; if (status === "SUBSCRIBED") refreshSoon(); });
@@ -230,6 +232,7 @@ function mount() {
   state.view = v;
   if (v !== "add") draft = freshDraft(draft.person);
   document.body.dataset.view = v;
+  document.body.dataset.role = role();   // V2-10：居間の入力画面だけ大きくするため
   if (v === "login") $app.innerHTML = viewLogin();
   else if (v === "retry") $app.innerHTML = viewRetry();
   else if (v === "join") $app.innerHTML = viewJoin();
@@ -253,7 +256,7 @@ function fill() {
   const v = state.view;
   if (v === "add") { renderChips(); }
   if (v === "edit") renderEditChips();
-  if (v === "today") setHTML($("today-list"), todayListHTML());
+  if (v === "today") { setHTML($("call-from"), callFromChipsHTML()); setHTML($("today-list"), todayListHTML()); }
   if (v === "plans") setHTML($("plans-list"), plansListHTML());
   if (v === "messages") { setHTML($("msg-from"), msgFromChipsHTML()); setHTML($("msg-list"), msgListHTML()); }
   if (v === "settings") { setHTML($("people-list"), peopleListHTML()); setHTML($("member-list"), memberListHTML()); setHTML($("invite-list"), inviteListHTML()); }
@@ -278,8 +281,9 @@ function tick() {
   if (np.date !== state.today) { state.today = np.date; cleanupSounded(np.date); refreshSoon(); fill(); }
   const occ = S.occurrencesOn(state.schedules, state.exceptions, np.date);
   const active = S.activeNotices(occ, np.time);
-  if (role() === "display" || role() === "living" || state.view === "display") handleNotices(active, np);
-  if (state.view === "display") updateDisplay(np, occ, active);
+  const call = S.activeCall(state.calls);
+  if (role() === "display" || role() === "living" || state.view === "display") handleNotices(active, np, call);
+  if (state.view === "display") updateDisplay(np, occ, active, call);
   if (role() === "living" && state.view === "add") {
     const idle = Date.now() - lastInteraction;
     if (idle > LIVING_IDLE_MS) {
@@ -320,7 +324,24 @@ function speechText(s) {
   return S.noticeSpeech(s, person(s.person_id), pigeonName());
 }
 
-function handleNotices(active, np) {
+/** 呼びかけで前倒しにした予定（A-08） */
+function callSchedule(call) {
+  return call?.schedule_id ? state.schedules.find((x) => x.id === call.schedule_id) || null : null;
+}
+
+function handleNotices(active, np, call = null) {
+  // 家族からの呼びかけ（A-09・A-08）：予定のお知らせと同じく、鳩の音2回＋読み上げ。1つの呼びかけで1回だけ
+  if (call) {
+    const callKey = `kurukku:sounded:call:${call.id}`;
+    if (!lsGet(callKey) && sound.isReady()) {
+      lsSet(callKey, "1");
+      if (role() === "living" && state.view === "add") location.hash = "#display";   // 居間で入力中でも、呼びかけの画面に戻す
+      const sch = callSchedule(call);
+      // 前倒しにした予定は、本来の時刻にお知らせの画面は出すが、音はもう鳴らさない（11/29 決定）
+      if (sch && call.on_date) lsSet(`kurukku:sounded:${S.noticeKey(sch.id, call.on_date)}`, "1");
+      sound.announce({ times: 2, text: S.callSpeech(call, { people: state.people, schedule: sch, pigeonName: pigeonName() }) });
+    }
+  }
   for (const s of active) {
     const key = S.noticeKey(s.id, np.date);
     if (!loggedNotices.has(key)) { loggedNotices.add(key); logNotice(s, np.date, key); }
@@ -344,6 +365,7 @@ function cleanupSounded(today) {
   for (const k of lsKeys()) {
     const m = k.match(/^kurukku:sounded:notify:[^:]+:(\d{4}-\d{2}-\d{2})$/);
     if (m && m[1] !== today) lsDel(k);
+    if (k.startsWith("kurukku:sounded:call:")) lsDel(k);   // 呼びかけは3分で消えるので、日が変わったら全部消してよい
   }
 }
 
@@ -432,7 +454,7 @@ function viewDisplay() {
   <div id="sheet"></div>`;
 }
 
-function updateDisplay(np, occ, active) {
+function updateDisplay(np, occ, active, call = null) {
   const nightStart = state.household?.night_start || "21:00";
   const nightEnd = state.household?.night_end || "06:00";
   const night = S.isNight(np.time, nightStart, nightEnd);
@@ -484,15 +506,26 @@ function updateDisplay(np, occ, active) {
   if (role() === "family") parts.push(`<a class="btn small" href="#today">家族の画面へ</a>`);
   setHTML($("status"), parts.join(""));
 
-  state.noticeActive = active.length > 0;
+  state.noticeActive = active.length > 0 || !!call;
   // 今日の予定を聞くボタン（端末ごとに出す・出さないを家族が決める。お知らせ中・夜は出さない）
   const h = state.household || {};
-  const showRead = !night && !active.length && (role() === "living" ? h.read_button_living !== false
+  const showRead = !night && !active.length && !call && (role() === "living" ? h.read_button_living !== false
     : role() === "display" ? !!h.read_button_display : (h.read_button_living !== false || !!h.read_button_display));
   setHTML($("read-row"), showRead ? (sound.isReading()
     ? `<button class="btn read-btn reading" type="button" data-act="read-aloud">${icon("square", "read-ic")}<span>読むのをやめる</span></button>`
     : `<button class="btn read-btn" type="button" data-act="read-aloud">${icon("volume-2", "read-ic")}<span>今日の予定を聞く</span></button>`) : "");
-  if (active.length) {
+  if (call) {
+    // 家族からの呼びかけ（A-09・A-08）：予定のお知らせと同じ黄色い画面。3分で自動で戻る。本人は何も押さなくてよい
+    const sch = callSchedule(call);
+    const from = person(call.from_person_id);
+    const item = sch
+      ? (() => { const p = person(sch.person_id); return `<div class="item">${p && !p.is_patient ? `<div class="who-n">${esc(p.name)}</div>` : ""}<div class="what-n">${esc(sch.title)}</div>${sch.display_text ? `<div class="sub-n">${esc(sch.display_text)}</div>` : ""}${sch.start_time ? `<div class="time-n num">${clockHTML(sch.start_time)}</div>` : ""}</div>`; })()
+      : `<div class="item"><div class="who-n">${esc(from ? from.name : "家族")}が</div><div class="what-n">呼んでいます</div></div>`;
+    setHTML($("notice"), `<div class="notice call" role="alert">
+      <div class="top"><span>${np.m}月${np.d}日 ${S.WEEKDAYS[np.dow]}曜日</span><span class="clock-s">${clockHTML(np.time)}</span></div>
+      <div class="items">${item}</div>
+      <div class="pigeon"><span>${pigeonName() ? `${esc(pigeonName())}からのお知らせ` : "くるっくー　お知らせです"}</span>${sound.isBusy() ? `<button class="btn stop-sound" type="button" data-act="stop-sound">音を止める</button>` : ""}${sound.isReady() ? "" : `<button class="tap-sound" type="button" data-act="unlock">音を出すには、画面に一度さわってください</button>`}</div></div>`);
+  } else if (active.length) {
     const items = active.map((s) => {
       const p = person(s.person_id);
       return `<div class="item">${p && !p.is_patient ? `<div class="who-n">${esc(p.name)}</div>` : ""}<div class="what-n">${esc(s.title)}</div>${s.display_text ? `<div class="sub-n">${esc(s.display_text)}</div>` : ""}${s.start_time ? `<div class="time-n num">${clockHTML(s.start_time)}</div>` : ""}</div>`;
@@ -637,7 +670,12 @@ function viewFamily(v) {
   const current = MORE.includes(v) ? "more" : v;
   const tabs = navItems.map(([k, label, ic]) => `<a href="#${k}" ${k === current ? 'aria-current="page"' : ""}>${icon(ic, "nav-ic")}<span>${label}</span></a>`).join("");
   let body = "";
-  if (v === "today") body = `<section class="card"><h2>今日の予定</h2><ul class="list" id="today-list"></ul></section>`;
+  if (v === "today") body = `<section class="card call-card"><h2>今すぐ呼ぶ</h2>
+      <p class="hint">父の部屋と居間の画面に「呼んでいます」と出て、鳩の音と読み上げで知らせます（3分で元に戻ります）。</p>
+      <div class="chips" id="call-from" aria-label="誰が呼ぶか"></div>
+      <button class="btn primary call-btn" type="button" data-act="call-now">${icon("bell", "call-ic")}<span>今すぐ呼ぶ</span></button>
+    </section>
+    <section class="card"><h2>今日の予定</h2><ul class="list" id="today-list"></ul></section>`;
   if (v === "add") body = addFormHTML(true);
   if (v === "plans") body = `<section class="card"><h2>予定一覧</h2><p class="hint">毎週の予定と、今日以降の予定です。「変更」から、時刻や内容を変えられます。</p><ul class="list" id="plans-list"></ul></section>`;
   if (v === "edit") body = editFormHTML();
@@ -680,7 +718,10 @@ function scheduleLine(s, extra = "") {
 
 function todayListHTML() {
   const occ = S.occurrencesOn(state.schedules, state.exceptions, state.today);
+  // A-08：これから30分以内に始まる予定は、家族が前倒しで呼べる
+  const soon = new Set(S.callableSoon(occ, S.nowParts(new Date(), TIMEZONE).time).map((s) => s.id));
   const rows = occ.map((s) => `<li>${scheduleLine(s)}
+    ${soon.has(s.id) ? `<button class="btn small primary" data-act="call-early" data-id="${s.id}">今呼ぶ</button>` : ""}
     <button class="btn small" data-act="edit" data-id="${s.id}" data-date="${state.today}" data-back="today">変更</button>
     ${s.kind === "weekly"
       ? `<button class="btn small danger" data-act="cancel-day" data-id="${s.id}">今日だけ中止</button>`
@@ -765,6 +806,7 @@ function renderRescueCard() {
   $("rescue-root").outerHTML = `
   <section class="rescue-card" id="rescue-root">
     ${rescue.profile ? "" : `<div class="rc-start"><strong>まだ登録されていません</strong><p class="hint">いざという時のために、最近の顔写真と身長などを入れておきましょう。分かる項目だけで大丈夫です。</p><a class="btn primary" href="#rescue-edit">内容を入れる</a></div>`}
+    ${rescue.profile ? `<a class="btn primary rc-edit-btn" href="#rescue-edit">${icon("pencil", "rc-edit-ic")}<span>内容を変更する</span></a>` : ""}
     <div class="rc-top">
       <figure class="rc-face">${face ? `<a href="${face}" target="_blank" rel="noopener"><img src="${face}" alt="最近の顔写真"></a>` : `<div class="rc-noimg">顔写真なし</div>`}
         <figcaption>${esc(faceDates)}${face ? `<br><a href="${face}" target="_blank" rel="noopener">元の写真を開く</a>` : ""}</figcaption></figure>
@@ -782,7 +824,8 @@ function renderRescueCard() {
     <h3>よく着る服</h3>
     <p class="hint">このうちどれかを着ていることが多い</p>
     <div class="rc-clothes">${clothes || `<p class="rc-empty">未登録</p>`}</div>
-    <p class="hint">${p.updated_at ? `情報の更新 ${esc(R.ymd(String(p.updated_at).slice(0, 10)))}` : "まだ登録されていません"}　<a href="#rescue-edit">内容を直す</a></p>
+    <p class="hint">${p.updated_at ? `情報の更新 ${esc(R.ymd(String(p.updated_at).slice(0, 10)))}` : "まだ登録されていません"}</p>
+    ${rescue.profile ? `<a class="btn primary rc-edit-btn" href="#rescue-edit">${icon("pencil", "rc-edit-ic")}<span>内容を変更する</span></a>` : ""}
   </section>
   <section class="card">
     <h2>見せる・読み上げる・送る</h2>
@@ -1340,6 +1383,19 @@ function msgFormHTML() {
     <section class="card"><h2>表示中・これから表示する知らせ</h2><ul class="list" id="msg-list"></ul></section>`;
 }
 let msgFrom = null;
+// 呼びかけ（A-09）で「誰が呼ぶか」。この端末で最後に選んだ人を覚えておく
+let callFrom = lsGet("kurukku:callFrom");
+function callFromChipsHTML() {
+  const fam = patientFirst().filter((p) => !p.is_patient);
+  if (!callFrom || !person(callFrom)) callFrom = fam[0]?.id || null;
+  return fam.map((p) => `<button type="button" class="chip" data-act="call-from" data-id="${p.id}" aria-pressed="${p.id === callFrom}">${esc(p.name)}</button>`).join("");
+}
+async function sendCall(payload, label) {
+  const { error } = await sb.from("calls").insert(payload);
+  if (error) throw error;
+  toast(`${label}（3分間、画面に出ます）`);
+  await refresh();
+}
 let placeResults = [];
 function msgFromChipsHTML() {
   const fam = state.people.filter((p) => !p.is_patient);
@@ -1385,7 +1441,7 @@ function settingsHTML() {
       <label class="field"><span>名前（12文字まで。空欄なら名乗りません）</span><input type="text" id="pigeon-name" maxlength="12" placeholder="例：ぽーちゃん"></label>
       <button class="btn" type="submit">保存</button>
     </form>
-    <p class="hint">お知らせのとき「くるっくー。<span id="pigeon-preview"></span>お父さん、6時半から夕ごはんです。」のように名乗ります。</p>
+    <p class="hint">お知らせのとき「くるっくー。<span id="pigeon-preview"></span>お父さん、6時半から夜ごはんです。」のように名乗ります。</p>
   </section>
   <section class="card"><h2>お知らせの音</h2>
     <p class="hint">表示端末でお知らせが始まるときに鳴る音です。振り子時計は、時刻と取り違えないよう1回だけ鳴ります。</p>
@@ -1451,9 +1507,9 @@ function needsConfirm(btn, label) {
   const key = btn.dataset.act + ":" + (btn.dataset.id || "");
   if (confirmTarget === key) { confirmTarget = null; return false; }
   confirmTarget = key;
-  const old = btn.textContent;
+  const old = btn.innerHTML;   // アイコン付きのボタンも元に戻せるように
   btn.textContent = label;
-  setTimeout(() => { if (confirmTarget === key) { confirmTarget = null; btn.textContent = old; } }, 4000);
+  setTimeout(() => { if (confirmTarget === key) { confirmTarget = null; btn.innerHTML = old; } }, 4000);
   return true;
 }
 
@@ -1470,7 +1526,7 @@ $app.addEventListener("click", async (e) => {
   if (act === "pigeon") { onPigeon(); return; }
   if (act === "stop-sound") { sound.stopAll(); tick(); return; }
   if (act === "read-aloud") { await onReadAloud(); return; }
-  if (act === "chime-try") { await sound.unlock(); sound.announce({ times: 2, kind: $("chime-kind").value, text: `くるっくー。${pigeonName() ? pigeonName() + "です。" : ""}お父さん、6時半から夕ごはんです。` }); return; }
+  if (act === "chime-try") { await sound.unlock(); sound.announce({ times: 2, kind: $("chime-kind").value, text: `くるっくー。${pigeonName() ? pigeonName() + "です。" : ""}お父さん、6時半から夜ごはんです。` }); return; }
   if (act === "person-rename") { renamingPerson = id; setHTML($("people-list"), peopleListHTML()); $("person-rename-name")?.focus(); return; }
   if (act === "person-rename-cancel") { renamingPerson = null; setHTML($("people-list"), peopleListHTML()); return; }
   if (act === "read-save") guarded(btn, async () => {
@@ -1510,6 +1566,16 @@ $app.addEventListener("click", async (e) => {
     await refresh();
     updateWeather(true);
   });
+  if (act === "call-from") { callFrom = id; lsSet("kurukku:callFrom", id); setHTML($("call-from"), callFromChipsHTML()); return; }
+  if (act === "call-now") {
+    // 押し間違えて父の部屋を鳴らさないよう、2回押しで呼ぶ
+    if (needsConfirm(btn, "もう一度押すと呼びます")) return;
+    return guarded(btn, () => sendCall({ from_person_id: callFrom || null }, "呼びました"));
+  }
+  if (act === "call-early") {
+    if (needsConfirm(btn, "もう一度押すと呼ぶ")) return;
+    return guarded(btn, () => sendCall({ from_person_id: callFrom || null, schedule_id: id, on_date: state.today }, "前倒しで呼びました"));
+  }
   if (act === "msg-from") { msgFrom = id; setHTML($("msg-from"), msgFromChipsHTML()); }
   if (act === "cancel-day") guarded(btn, async () => {
     const { error } = await sb.from("schedule_exceptions").insert({ schedule_id: id, on_date: state.today });

@@ -143,7 +143,7 @@ function intro(pigeonName) {
 
 /**
  * お知らせの読み上げ文（11/2 決定：時刻を先に言う）
- *   本人：「くるっくー。ぽーちゃんです。お父さん、6時半から夕ごはんです。」
+ *   本人：「くるっくー。ぽーちゃんです。お父さん、6時半から夜ごはんです。」
  *   家族：「くるっくー。ぽーちゃんです。母は買い物です。4時半に帰ってきます。」
  */
 export function noticeSpeech(s, person, pigeonName = "") {
@@ -220,4 +220,38 @@ export function readAloudText({ np, items, people, messages = [], pigeonName = "
     parts.push(`${p ? p.name + "から、" : ""}お知らせです。${m.body}`);
   }
   return parts.join("");
+}
+
+// ---------- 家族からの呼びかけ（Ver.2.0：A-09 今すぐ呼ぶ／A-08 予定を前倒しで呼ぶ。11/29） ----------
+
+/** 今、画面に出す呼びかけ（いちばん新しいもの1件。なければ null） */
+export function activeCall(calls, nowMs = Date.now()) {
+  return (calls || [])
+    .filter((c) => Date.parse(c.show_until) > nowMs)
+    .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))[0] || null;
+}
+
+/**
+ * 呼びかけの読み上げ文
+ *   今すぐ呼ぶ：「くるっくー。はとやまです。お父さん、はと子が呼んでいます。」
+ *   前倒し：その予定のお知らせと同じ文（noticeSpeech）
+ */
+export function callSpeech(call, { people = [], schedule = null, pigeonName = "" } = {}) {
+  if (schedule) return noticeSpeech(schedule, people.find((p) => p.id === schedule.person_id), pigeonName);
+  const patient = people.find((p) => p.is_patient);
+  const from = people.find((p) => p.id === call.from_person_id);
+  return `${intro(pigeonName)}${patient ? `${patient.name}、` : ""}${from ? from.name : "家族"}が呼んでいます。`;
+}
+
+/** 前倒しで呼べる予定：今から minutes 分以内に始まる予定（すでに始まったものは含めない） */
+export function callableSoon(occurrences, time, minutes = 30) {
+  const now = normTime(time);
+  const [h, m] = now.split(":").map(Number);
+  const limitMin = h * 60 + m + minutes;
+  return occurrences.filter((s) => {
+    if (!s.start_time) return false;
+    const [sh, sm] = normTime(s.start_time).split(":").map(Number);
+    const st = sh * 60 + sm;
+    return normTime(s.start_time) >= now && st <= limitMin;
+  });
 }

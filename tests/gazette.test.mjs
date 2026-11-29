@@ -6,7 +6,8 @@ import { iconFor, statTiles } from "../app/gazette.js";
 test("用件の名前から絵を選ぶ", () => {
   assert.equal(iconFor("朝ごはん"), "coffee");
   assert.equal(iconFor("お昼ごはん"), "sandwich");
-  assert.equal(iconFor("夕ごはん"), "soup");
+  assert.equal(iconFor("夜ごはん"), "soup");
+  assert.equal(iconFor("夕ごはん"), "soup");   // 前の名前のままの予定も同じアイコン
   assert.equal(iconFor("お薬"), "pill");
   assert.equal(iconFor("デイ"), "bus");
   assert.equal(iconFor("仕事"), "briefcase");
