@@ -3,6 +3,11 @@
 
 const RATE = 22050;
 
+// ---------- 読み上げの声の設定（V2-11：ここ1か所で調整する） ----------
+// 端末の日本語の声のまま、少しだけ高く・ゆっくり。家族の声の模倣はしない（ブラウザ標準の音声合成）。
+// rate：1.0 がふつうの速さ。11/4 は 0.9、11/29 に実家での使用から 0.8 に下げた（聞き取りやすさ優先）
+export const SPEECH = { rate: 0.8, pitch: 1.1 };
+
 let ctx = null;
 let ready = false;
 let jaVoice = null;
@@ -153,8 +158,7 @@ function speakNow(text) {
   return new Promise((resolve) => {
     if (!("speechSynthesis" in window) || !text) return resolve();
     const u = new SpeechSynthesisUtterance(text);
-    // 端末の声のまま、少しだけ高く・ゆっくり（11/4 決定。聞き取りやすさを優先し、変えすぎない）
-    u.lang = "ja-JP"; u.rate = 0.9; u.pitch = 1.1;
+    u.lang = "ja-JP"; u.rate = SPEECH.rate; u.pitch = SPEECH.pitch;   // 設定はファイル冒頭の SPEECH
     if (jaVoice) u.voice = jaVoice;
     let done = false;
     const finish = () => { if (!done) { done = true; resolve(); } };
