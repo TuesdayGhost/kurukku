@@ -164,3 +164,14 @@ test("呼びかけの読み上げ文（A-09・A-08）", () => {
   assert.equal(S.callSpeech({ schedule_id: "x" }, { people, schedule: dinner, pigeonName: "はとやま" }), "くるっくー。はとやまです。お父さん、6時半から夜ごはんです。");
 });
 
+test("前倒しで呼べるのは、これから30分以内に始まる予定だけ（A-08）", () => {
+  const occ = [
+    { id: "past", start_time: "09:50:00" },
+    { id: "now", start_time: "10:00:00" },
+    { id: "soon", start_time: "10:30:00" },
+    { id: "later", start_time: "10:31:00" },
+    { id: "notime", start_time: null },
+  ];
+  assert.deepEqual(S.callableSoon(occ, "10:00:00").map((s) => s.id), ["now", "soon"]);
+  assert.deepEqual(S.callableSoon(occ, "23:50:00").map((s) => s.id), []);
+});

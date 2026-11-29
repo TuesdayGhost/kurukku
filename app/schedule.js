@@ -242,3 +242,16 @@ export function callSpeech(call, { people = [], schedule = null, pigeonName = ""
   const from = people.find((p) => p.id === call.from_person_id);
   return `${intro(pigeonName)}${patient ? `${patient.name}、` : ""}${from ? from.name : "家族"}が呼んでいます。`;
 }
+
+/** 前倒しで呼べる予定：今から minutes 分以内に始まる予定（すでに始まったものは含めない） */
+export function callableSoon(occurrences, time, minutes = 30) {
+  const now = normTime(time);
+  const [h, m] = now.split(":").map(Number);
+  const limitMin = h * 60 + m + minutes;
+  return occurrences.filter((s) => {
+    if (!s.start_time) return false;
+    const [sh, sm] = normTime(s.start_time).split(":").map(Number);
+    const st = sh * 60 + sm;
+    return normTime(s.start_time) >= now && st <= limitMin;
+  });
+}

@@ -718,7 +718,10 @@ function scheduleLine(s, extra = "") {
 
 function todayListHTML() {
   const occ = S.occurrencesOn(state.schedules, state.exceptions, state.today);
+  // A-08：これから30分以内に始まる予定は、家族が前倒しで呼べる
+  const soon = new Set(S.callableSoon(occ, S.nowParts(new Date(), TIMEZONE).time).map((s) => s.id));
   const rows = occ.map((s) => `<li>${scheduleLine(s)}
+    ${soon.has(s.id) ? `<button class="btn small primary" data-act="call-early" data-id="${s.id}">今呼ぶ</button>` : ""}
     <button class="btn small" data-act="edit" data-id="${s.id}" data-date="${state.today}" data-back="today">変更</button>
     ${s.kind === "weekly"
       ? `<button class="btn small danger" data-act="cancel-day" data-id="${s.id}">今日だけ中止</button>`
@@ -1568,6 +1571,10 @@ $app.addEventListener("click", async (e) => {
     // 押し間違えて父の部屋を鳴らさないよう、2回押しで呼ぶ
     if (needsConfirm(btn, "もう一度押すと呼びます")) return;
     return guarded(btn, () => sendCall({ from_person_id: callFrom || null }, "呼びました"));
+  }
+  if (act === "call-early") {
+    if (needsConfirm(btn, "もう一度押すと呼ぶ")) return;
+    return guarded(btn, () => sendCall({ from_person_id: callFrom || null, schedule_id: id, on_date: state.today }, "前倒しで呼びました"));
   }
   if (act === "msg-from") { msgFrom = id; setHTML($("msg-from"), msgFromChipsHTML()); }
   if (act === "cancel-day") guarded(btn, async () => {
