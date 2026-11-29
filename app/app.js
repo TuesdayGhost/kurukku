@@ -281,7 +281,9 @@ function tick() {
   if (np.date !== state.today) { state.today = np.date; cleanupSounded(np.date); refreshSoon(); fill(); }
   const occ = S.occurrencesOn(state.schedules, state.exceptions, np.date);
   const active = S.activeNotices(occ, np.time);
-  const call = S.activeCall(state.calls);
+  // 呼んだ端末自身は鳴らさない（A-09b：お母さんが居間で呼んだら、鳴るのは父の部屋だけ）
+  const me = state.session?.user?.id;
+  const call = S.activeCall(state.calls.filter((c) => !me || c.created_by !== me));
   if (role() === "display" || role() === "living" || state.view === "display") handleNotices(active, np, call);
   if (state.view === "display") updateDisplay(np, occ, active, call);
   if (role() === "living" && state.view === "add") {
@@ -502,7 +504,7 @@ function updateDisplay(np, occ, active, call = null) {
   else if (state.lastSync) parts.push(`<span>更新 ${jstHM(state.lastSync)}</span>`);
   if (state.household?.is_demo) parts.push(`<span class="demo-badge">デモ用データ（架空）</span>`);
   if (!sound.isReady()) parts.push(`<button class="tap-sound" type="button" data-act="unlock">音を出すには、画面に一度さわってください</button>`);
-  if (role() === "living") parts.push(`<a class="btn primary" href="#add">予定を追加</a>`);
+  if (role() === "living") parts.push(`<button class="btn primary living-call" type="button" data-act="living-call">${icon("bell", "call-ic")}<span>呼ぶ</span></button>`, `<a class="btn primary" href="#add">予定を追加</a>`);
   if (role() === "family") parts.push(`<a class="btn small" href="#today">家族の画面へ</a>`);
   setHTML($("status"), parts.join(""));
 
@@ -597,6 +599,21 @@ addEventListener("pointerdown", (e) => {
 // 長押し中にブラウザのメニューが出て止まらないようにする
 addEventListener("contextmenu", (e) => { if (state.view === "display") e.preventDefault(); });
 for (const ev of ["pointerup", "pointercancel", "pointerleave"]) addEventListener(ev, () => clearTimeout(pressTimer));
+// A-09b：居間（Yoga 3）から父の部屋を呼ぶ。2段階（「呼ぶ」→ 誰が呼ぶかを選んで「呼ぶ」）で、うっかりでは鳴らない
+let callSheetTimer = null;
+function openCallSheet() {
+  const p = patientFirst().find((x) => x.is_patient);
+  $("sheet").innerHTML = `<div class="sheet-backdrop"><div class="sheet call-sheet" role="dialog" aria-labelledby="call-sheet-h">
+    <h2 id="call-sheet-h">${esc(p ? p.name : "本人")}を呼びますか</h2>
+    <p class="hint">父の部屋の画面に「呼んでいます」と出て、鳩の音と読み上げで知らせます（3分で元に戻ります）。この画面は鳴りません。</p>
+    <p class="call-sheet-q">誰が呼びますか</p>
+    <div class="chips" id="call-from">${callFromChipsHTML()}</div>
+    <button class="btn primary call-btn" type="button" data-act="living-call-send">${icon("bell", "call-ic")}<span>呼ぶ</span></button>
+    <button class="btn" type="button" data-act="sheet-close">やめる</button></div></div>`;
+  clearTimeout(callSheetTimer);
+  callSheetTimer = setTimeout(() => { if ($("sheet")) $("sheet").innerHTML = ""; }, 60 * 1000);   // 何もしなければ1分で閉じる
+}
+
 function openSheet() {
   const roleName = { display: "見るだけ", living: "見る＋予定の追加", family: "家族" }[role()];
   $("sheet").innerHTML = `<div class="sheet-backdrop"><div class="sheet" role="dialog" aria-label="この端末">
@@ -1565,6 +1582,11 @@ $app.addEventListener("click", async (e) => {
     toast(`天気の地域を「${p.label}」にしました`);
     await refresh();
     updateWeather(true);
+  });
+  if (act === "living-call") { openCallSheet(); return; }
+  if (act === "living-call-send") return guarded(btn, async () => {
+    await sendCall({ from_person_id: callFrom || null }, `${person(callFrom)?.name || ""}${callFrom ? "が" : ""}呼びました`);
+    $("sheet").innerHTML = ""; clearTimeout(callSheetTimer);
   });
   if (act === "call-from") { callFrom = id; lsSet("kurukku:callFrom", id); setHTML($("call-from"), callFromChipsHTML()); return; }
   if (act === "call-now") {
