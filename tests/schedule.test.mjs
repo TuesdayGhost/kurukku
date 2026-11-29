@@ -143,3 +143,24 @@ test("clock12: 時計は12時間表記に午前・午後", async () => {
   assert.deepEqual(clock12("12:00:00"), { ampm: "午後", hm: "12:00" });
   assert.deepEqual(clock12("00:15:00"), { ampm: "午前", hm: "12:15" });
 });
+
+test("呼びかけ：いちばん新しい有効なもの1件だけ出す（A-09）", () => {
+  const now = Date.parse("2026-11-29T10:00:00+09:00");
+  const calls = [
+    { id: "old", created_at: "2026-11-29T09:58:00+09:00", show_until: "2026-11-29T10:01:00+09:00" },
+    { id: "new", created_at: "2026-11-29T09:59:00+09:00", show_until: "2026-11-29T10:02:00+09:00" },
+    { id: "gone", created_at: "2026-11-29T09:50:00+09:00", show_until: "2026-11-29T09:53:00+09:00" },
+  ];
+  assert.equal(S.activeCall(calls, now).id, "new");
+  assert.equal(S.activeCall([calls[2]], now), null);
+  assert.equal(S.activeCall([], now), null);
+});
+
+test("呼びかけの読み上げ文（A-09・A-08）", () => {
+  const people = [{ id: "d", name: "お父さん", is_patient: true }, { id: "h", name: "はと子", is_patient: false }];
+  assert.equal(S.callSpeech({ from_person_id: "h" }, { people, pigeonName: "はとやま" }), "くるっくー。はとやまです。お父さん、はと子が呼んでいます。");
+  assert.equal(S.callSpeech({ from_person_id: null }, { people }), "くるっくー。お父さん、家族が呼んでいます。");
+  const dinner = { title: "夜ごはん", start_time: "18:30:00", person_id: "d" };
+  assert.equal(S.callSpeech({ schedule_id: "x" }, { people, schedule: dinner, pigeonName: "はとやま" }), "くるっくー。はとやまです。お父さん、6時半から夜ごはんです。");
+});
+

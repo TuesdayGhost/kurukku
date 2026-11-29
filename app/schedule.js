@@ -221,3 +221,24 @@ export function readAloudText({ np, items, people, messages = [], pigeonName = "
   }
   return parts.join("");
 }
+
+// ---------- 家族からの呼びかけ（Ver.2.0：A-09 今すぐ呼ぶ／A-08 予定を前倒しで呼ぶ。11/29） ----------
+
+/** 今、画面に出す呼びかけ（いちばん新しいもの1件。なければ null） */
+export function activeCall(calls, nowMs = Date.now()) {
+  return (calls || [])
+    .filter((c) => Date.parse(c.show_until) > nowMs)
+    .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))[0] || null;
+}
+
+/**
+ * 呼びかけの読み上げ文
+ *   今すぐ呼ぶ：「くるっくー。はとやまです。お父さん、はと子が呼んでいます。」
+ *   前倒し：その予定のお知らせと同じ文（noticeSpeech）
+ */
+export function callSpeech(call, { people = [], schedule = null, pigeonName = "" } = {}) {
+  if (schedule) return noticeSpeech(schedule, people.find((p) => p.id === schedule.person_id), pigeonName);
+  const patient = people.find((p) => p.is_patient);
+  const from = people.find((p) => p.id === call.from_person_id);
+  return `${intro(pigeonName)}${patient ? `${patient.name}、` : ""}${from ? from.name : "家族"}が呼んでいます。`;
+}

@@ -353,3 +353,8 @@ body[data-role="living"][data-view="add"] .chip { font-size: 24px; min-height: 6
 body[data-role="living"][data-view="add"] .btn { font-size: 24px; min-height: 64px; padding: 10px 24px; }
 body[data-role="living"][data-view="add"] fieldset { padding: 14px 16px; gap: 12px; }
 body[data-role="living"][data-view="add"] .check input { width: 30px; height: 30px; }
+
+/* ---------- A-09（11/29）：家族の「今すぐ呼ぶ」 ---------- */
+.call-card { border-color: var(--accent); }
+.call-btn { width: 100%; min-height: 56px; font-size: 1.15rem; gap: 10px; }
+.call-ic { width: 24px; height: 24px; flex: none; }
