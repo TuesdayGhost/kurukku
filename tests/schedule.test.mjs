@@ -85,9 +85,9 @@ test("読み上げの時刻は話し言葉で", () => {
 test("お知らせの読み上げ（11/2 決定の案2）", () => {
   const dad = { name: "お父さん", is_patient: true };
   const mom = { name: "母", is_patient: false };
-  const dinner = { title: "夕ごはん", start_time: "18:30:00" };
-  assert.equal(S.noticeSpeech(dinner, dad, "ぽーちゃん"), "くるっくー。ぽーちゃんです。お父さん、6時半から夕ごはんです。");
-  assert.equal(S.noticeSpeech(dinner, dad, ""), "くるっくー。お父さん、6時半から夕ごはんです。");
+  const dinner = { title: "夜ごはん", start_time: "18:30:00" };
+  assert.equal(S.noticeSpeech(dinner, dad, "ぽーちゃん"), "くるっくー。ぽーちゃんです。お父さん、6時半から夜ごはんです。");
+  assert.equal(S.noticeSpeech(dinner, dad, ""), "くるっくー。お父さん、6時半から夜ごはんです。");
   assert.equal(S.noticeSpeech({ title: "お薬" }, dad, "ぽーちゃん"), "くるっくー。ぽーちゃんです。お父さん、お薬です。");
   const shop = { title: "買い物", start_time: "15:00:00", end_time: "16:30:00" };
   assert.equal(S.noticeSpeech(shop, mom, "ぽーちゃん"), "くるっくー。ぽーちゃんです。母は、3時から買い物です。4時半に帰ってきます。");
@@ -107,7 +107,7 @@ test("夜の時間帯：21時〜翌6時（0時をまたぐ）", () => {
 });
 
 test("本人のふだんの画面：ごはん・お薬はお知らせ中だけ、終わった予定は消す（11/4）", () => {
-  const dinner = { id: "d", title: "夕ごはん", start_time: "18:30:00", notify_from: "18:20:00", notify_until: "18:35:00", show_on_home: false };
+  const dinner = { id: "d", title: "夜ごはん", start_time: "18:30:00", notify_from: "18:20:00", notify_until: "18:35:00", show_on_home: false };
   const day = { id: "y", title: "デイ", start_time: "09:00:00", end_time: "16:00:00" };
   const shop = { id: "s", title: "買い物", start_time: "15:00:00" };
   const memo = { id: "m", title: "メモ" };
@@ -116,7 +116,7 @@ test("本人のふだんの画面：ごはん・お薬はお知らせ中だけ�
   assert.deepEqual(at("08:00:00"), ["y", "s", "m"]);         // ごはんは出ない
   assert.deepEqual(at("15:30:00"), ["y", "m"]);              // 買い物（15:00）は終わったので消える
   assert.deepEqual(at("16:00:01"), ["m"]);                   // デイも終わった
-  assert.deepEqual(at("18:25:00"), ["d", "m"]);              // お知らせ中は夕ごはんが出る
+  assert.deepEqual(at("18:25:00"), ["d", "m"]);              // お知らせ中は夜ごはんが出る
   assert.deepEqual(at("18:40:00"), ["m"]);
   assert.equal(S.defaultShowOnHome("お昼ごはん"), false);
   assert.equal(S.defaultShowOnHome("お薬"), false);

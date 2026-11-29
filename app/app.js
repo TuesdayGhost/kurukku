@@ -22,7 +22,7 @@ const LIVING_IDLE_MS = 90 * 1000;      // 居間：最後の操作からこの�
 const REFRESH_MS = 5 * 60 * 1000;      // 念のための定期再読込
 const WEATHER_MS = 30 * 60 * 1000;     // 天気の更新間隔
 const WEATHER_STALE_MS = 2 * 60 * 60 * 1000; // これより古い天気は取得時刻を目立たせる
-const PRESETS_PATIENT = ["朝ごはん", "お昼ごはん", "夕ごはん", "お薬", "デイ", "お風呂"];
+const PRESETS_PATIENT = ["朝ごはん", "お昼ごはん", "夜ごはん", "お薬", "デイ", "お風呂"];
 const PRESETS_FAMILY = ["仕事", "買い物", "病院", "リハビリ", "出かける"];
 
 const state = {
@@ -1385,7 +1385,7 @@ function settingsHTML() {
       <label class="field"><span>名前（12文字まで。空欄なら名乗りません）</span><input type="text" id="pigeon-name" maxlength="12" placeholder="例：ぽーちゃん"></label>
       <button class="btn" type="submit">保存</button>
     </form>
-    <p class="hint">お知らせのとき「くるっくー。<span id="pigeon-preview"></span>お父さん、6時半から夕ごはんです。」のように名乗ります。</p>
+    <p class="hint">お知らせのとき「くるっくー。<span id="pigeon-preview"></span>お父さん、6時半から夜ごはんです。」のように名乗ります。</p>
   </section>
   <section class="card"><h2>お知らせの音</h2>
     <p class="hint">表示端末でお知らせが始まるときに鳴る音です。振り子時計は、時刻と取り違えないよう1回だけ鳴ります。</p>
@@ -1470,7 +1470,7 @@ $app.addEventListener("click", async (e) => {
   if (act === "pigeon") { onPigeon(); return; }
   if (act === "stop-sound") { sound.stopAll(); tick(); return; }
   if (act === "read-aloud") { await onReadAloud(); return; }
-  if (act === "chime-try") { await sound.unlock(); sound.announce({ times: 2, kind: $("chime-kind").value, text: `くるっくー。${pigeonName() ? pigeonName() + "です。" : ""}お父さん、6時半から夕ごはんです。` }); return; }
+  if (act === "chime-try") { await sound.unlock(); sound.announce({ times: 2, kind: $("chime-kind").value, text: `くるっくー。${pigeonName() ? pigeonName() + "です。" : ""}お父さん、6時半から夜ごはんです。` }); return; }
   if (act === "person-rename") { renamingPerson = id; setHTML($("people-list"), peopleListHTML()); $("person-rename-name")?.focus(); return; }
   if (act === "person-rename-cancel") { renamingPerson = null; setHTML($("people-list"), peopleListHTML()); return; }
   if (act === "read-save") guarded(btn, async () => {

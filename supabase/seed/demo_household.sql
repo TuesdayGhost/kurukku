@@ -31,7 +31,7 @@ begin
     (hid, dad, '朝ごはん',   'weekly', '{0,1,2,3,4,5,6}', '2026-10-01', '07:30', '07:20', '07:35'),
     (hid, dad, 'お薬',       'weekly', '{0,1,2,3,4,5,6}', '2026-10-01', '08:00', '07:55', '08:10'),
     (hid, dad, 'お昼ごはん', 'weekly', '{0,1,2,3,4,5,6}', '2026-10-01', '12:00', '11:50', '12:05'),
-    (hid, dad, '夕ごはん',   'weekly', '{0,1,2,3,4,5,6}', '2026-10-01', '18:30', '18:20', '18:35');
+    (hid, dad, '夜ごはん',   'weekly', '{0,1,2,3,4,5,6}', '2026-10-01', '18:30', '18:20', '18:35');
   -- デイ（月・木）
   insert into public.schedules (household_id, person_id, title, display_text, kind, weekdays, valid_from, start_time, end_time, notify_from, notify_until) values
     (hid, dad, 'デイ', null, 'weekly', '{1,4}', '2026-10-01', '09:00', '17:00', '08:50', '09:05');
