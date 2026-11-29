@@ -230,6 +230,7 @@ function mount() {
   state.view = v;
   if (v !== "add") draft = freshDraft(draft.person);
   document.body.dataset.view = v;
+  document.body.dataset.role = role();   // V2-10：居間の入力画面だけ大きくするため
   if (v === "login") $app.innerHTML = viewLogin();
   else if (v === "retry") $app.innerHTML = viewRetry();
   else if (v === "join") $app.innerHTML = viewJoin();

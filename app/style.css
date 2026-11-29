@@ -336,3 +336,20 @@ body.is-night .pigeon-btn { color: var(--night-muted); --pigeon-bg: var(--night-
 .read-btn { gap: 0.4em; font-size: clamp(18px, 3.4vmin, 40px); min-height: clamp(52px, 9vmin, 104px); padding: 0 0.9em; background: var(--surface); }
 .read-btn .read-ic { width: 1.3em; height: 1.3em; }
 .read-btn.reading { background: var(--accent); color: var(--surface); }
+
+/* ---------- V2-10（11/29）：居間（Lenovo Yoga 3 の常設端末）の「予定を追加」だけ、文字と入力欄を大きく ----------
+   少し離れて立ったまま入力するため。家族のスマホと本人の表示は変えない */
+body[data-role="living"][data-view="add"] .page { max-width: 1080px; font-size: 22px; gap: 20px; }
+body[data-role="living"][data-view="add"] .page h1 { font-size: 34px; }
+body[data-role="living"][data-view="add"] .page h2 { font-size: 26px; }
+body[data-role="living"][data-view="add"] .field > span,
+body[data-role="living"][data-view="add"] fieldset legend { font-size: 22px; }
+body[data-role="living"][data-view="add"] .hint { font-size: 19px; }
+body[data-role="living"][data-view="add"] input,
+body[data-role="living"][data-view="add"] select,
+body[data-role="living"][data-view="add"] textarea { font-size: 24px; min-height: 64px; padding: 10px 14px; }
+body[data-role="living"][data-view="add"] .chips { gap: 10px; }
+body[data-role="living"][data-view="add"] .chip { font-size: 24px; min-height: 60px; padding: 8px 22px; }
+body[data-role="living"][data-view="add"] .btn { font-size: 24px; min-height: 64px; padding: 10px 24px; }
+body[data-role="living"][data-view="add"] fieldset { padding: 14px 16px; gap: 12px; }
+body[data-role="living"][data-view="add"] .check input { width: 30px; height: 30px; }
