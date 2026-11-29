@@ -765,6 +765,7 @@ function renderRescueCard() {
   $("rescue-root").outerHTML = `
   <section class="rescue-card" id="rescue-root">
     ${rescue.profile ? "" : `<div class="rc-start"><strong>まだ登録されていません</strong><p class="hint">いざという時のために、最近の顔写真と身長などを入れておきましょう。分かる項目だけで大丈夫です。</p><a class="btn primary" href="#rescue-edit">内容を入れる</a></div>`}
+    ${rescue.profile ? `<a class="btn primary rc-edit-btn" href="#rescue-edit">${icon("pencil", "rc-edit-ic")}<span>内容を変更する</span></a>` : ""}
     <div class="rc-top">
       <figure class="rc-face">${face ? `<a href="${face}" target="_blank" rel="noopener"><img src="${face}" alt="最近の顔写真"></a>` : `<div class="rc-noimg">顔写真なし</div>`}
         <figcaption>${esc(faceDates)}${face ? `<br><a href="${face}" target="_blank" rel="noopener">元の写真を開く</a>` : ""}</figcaption></figure>
@@ -782,7 +783,8 @@ function renderRescueCard() {
     <h3>よく着る服</h3>
     <p class="hint">このうちどれかを着ていることが多い</p>
     <div class="rc-clothes">${clothes || `<p class="rc-empty">未登録</p>`}</div>
-    <p class="hint">${p.updated_at ? `情報の更新 ${esc(R.ymd(String(p.updated_at).slice(0, 10)))}` : "まだ登録されていません"}　<a href="#rescue-edit">内容を直す</a></p>
+    <p class="hint">${p.updated_at ? `情報の更新 ${esc(R.ymd(String(p.updated_at).slice(0, 10)))}` : "まだ登録されていません"}</p>
+    ${rescue.profile ? `<a class="btn primary rc-edit-btn" href="#rescue-edit">${icon("pencil", "rc-edit-ic")}<span>内容を変更する</span></a>` : ""}
   </section>
   <section class="card">
     <h2>見せる・読み上げる・送る</h2>
